@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "sourceKey": "fixture_source",
+  "cid": "fixture_comic",
+  "eid": "fixture_ep",
+  "ocrParamHash": "5925afdd4a6b79403f5873529f7d37bc14d951228299de6c78447293d48a70fb",
+  "pages": [
+    {
+      "rawIndex": 0,
+      "regions": [
+        {
+          "regionId": "efixture_ep_p0_l0",
+          "rawIndex": 0,
+          "sourceLineIndices": [0],
+          "originalText": "top-left",
+          "translatedText": "左上角",
+          "userEditedText": null,
+          "bounds": {"left": 0.02, "top": 0.02, "right": 0.12, "bottom": 0.07},
+          "quad": [[0.02, 0.02], [0.12, 0.02], [0.12, 0.07], [0.02, 0.07]],
+          "status": "translated"
+        },
+        {
+          "regionId": "efixture_ep_p0_l1",
+          "rawIndex": 0,
+          "sourceLineIndices": [1],
+          "originalText": "top-right",
+          "translatedText": "右上角",
+          "userEditedText": null,
+          "bounds": {"left": 0.88, "top": 0.02, "right": 0.98, "bottom": 0.07},
+          "quad": [[0.88, 0.02], [0.98, 0.02], [0.98, 0.07], [0.88, 0.07]],
+          "status": "translated"
+        },
+        {
+          "regionId": "efixture_ep_p0_l2",
+          "rawIndex": 0,
+          "sourceLineIndices": [2],
+          "originalText": "bottom-left",
+          "translatedText": "左下角",
+          "userEditedText": null,
+          "bounds": {"left": 0.02, "top": 0.93, "right": 0.12, "bottom": 0.98},
+          "quad": [[0.02, 0.93], [0.12, 0.93], [0.12, 0.98], [0.02, 0.98]],
+          "status": "translated"
+        },
+        {
+          "regionId": "efixture_ep_p0_l3",
+          "rawIndex": 0,
+          "sourceLineIndices": [3],
+          "originalText": "bottom-right",
+          "translatedText": "右下角",
+          "userEditedText": null,
+          "bounds": {"left": 0.88, "top": 0.93, "right": 0.98, "bottom": 0.98},
+          "quad": [[0.88, 0.93], [0.98, 0.93], [0.98, 0.98], [0.88, 0.98]],
+          "status": "translated"
+        },
+        {
+          "regionId": "efixture_ep_p0_l4",
+          "rawIndex": 0,
+          "sourceLineIndices": [4],
+          "originalText": "center",
+          "translatedText": "中央",
+          "userEditedText": null,
+          "bounds": {"left": 0.45, "top": 0.45, "right": 0.55, "bottom": 0.55},
+          "quad": [[0.45, 0.45], [0.55, 0.45], [0.55, 0.55], [0.45, 0.55]],
+          "status": "translated"
+        },
+        {
+          "regionId": "efixture_ep_p0_l5",
+          "rawIndex": 0,
+          "sourceLineIndices": [5],
+          "originalText": "spread-seam",
+          "translatedText": "跨页接缝",
+          "userEditedText": null,
+          "bounds": {"left": 0.47, "top": 0.35, "right": 0.53, "bottom": 0.65},
+          "quad": [[0.47, 0.35], [0.53, 0.35], [0.53, 0.65], [0.47, 0.65]],
+          "status": "translated"
+        },
+        {
+          "regionId": "efixture_ep_p0_l6",
+          "rawIndex": 0,
+          "sourceLineIndices": [6],
+          "originalText": "seam-0608",
+          "translatedText": "接缝文字",
+          "userEditedText": null,
+          "bounds": {"left": 0.57, "top": 0.2, "right": 0.65, "bottom": 0.3},
+          "quad": [[0.57, 0.2], [0.65, 0.2], [0.65, 0.3], [0.57, 0.3]],
+          "status": "translated"
+        }
+      ]
+    }
+  ]
+}

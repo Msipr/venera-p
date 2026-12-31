@@ -1,0 +1,237 @@
+# TEST-ONLY SIGNING: when release keystore secrets are absent this workflow
+# generates an ephemeral keystore with a fixed temporary password purely so
+# CI can produce an installable test APK. Such builds must never be published
+# as formal releases; official releases require the maintainer's own keystore
+# supplied via GitHub Secrets.
+name: Build Venera-P Android ARM32 APK (test signing)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-android-arm32:
+    name: Build Android armeabi-v7a Release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Free up disk space
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "== before =="; df -h /
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /usr/local/.ghcup
+          sudo rm -rf /usr/local/share/boost
+          sudo rm -rf /usr/local/share/powershell
+          sudo rm -rf /usr/share/swift
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force >/dev/null 2>&1 || true
+          echo "== after =="; df -h /
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Ensure Android NDK 28.0.13004108
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK_VERSION="28.0.13004108"
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "Using Android SDK at: $SDK_DIR"
+          if [ -d "$SDK_DIR/ndk/$NDK_VERSION" ]; then
+            echo "NDK $NDK_VERSION already present."
+            exit 0
+          fi
+          SDKMANAGER=""
+          if command -v sdkmanager >/dev/null 2>&1; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          else
+            SDKMANAGER="$(find "$SDK_DIR/cmdline-tools" -maxdepth 3 -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
+          fi
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::warning::sdkmanager not found under $SDK_DIR; relying on Gradle to auto-download the NDK declared by ndkVersion."
+            exit 0
+          fi
+          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --sdk_root="$SDK_DIR" "ndk;$NDK_VERSION"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.41.4"
+          cache: true
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Ensure Rust Android ARMv7 target
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup target add armv7-linux-androideabi
+          rustup show
+
+      - name: Install Flutter dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f pubspec.yaml || { echo "Error: pubspec.yaml not found in $(pwd)"; exit 1; }
+          flutter pub get
+
+      - name: Show Gradle wrapper (diagnostic only)
+        shell: bash
+        run: |
+          echo "== commit =="; git rev-parse HEAD
+          echo "== ref =="; echo "$GITHUB_REF"
+          echo "== wrapper properties =="
+          cat android/gradle/wrapper/gradle-wrapper.properties 2>/dev/null || echo "(missing)"
+
+      - name: Prepare Android signing config
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYSTORE_DIR="$RUNNER_TEMP/keystore"
+          mkdir -p "$KEYSTORE_DIR"
+
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ] && [ -n "${ANDROID_KEYSTORE_ALIAS:-}" ]; then
+            KEYSTORE_PATH="$KEYSTORE_DIR/release-keystore.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            STORE_PASS="$ANDROID_KEYSTORE_PASSWORD"
+            KEY_PASS="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+            KEY_ALIAS="$ANDROID_KEYSTORE_ALIAS"
+            echo "Using signing keystore from GitHub Secrets."
+          else
+            echo "::warning::Keystore secrets not fully configured; falling back to an ephemeral temporary keystore. Consecutive CI builds will have different signatures and cannot upgrade in-place."
+            KEYSTORE_PATH="$KEYSTORE_DIR/ephemeral-release.jks"
+            STORE_PASS="android-ci-ephemeral"
+            KEY_PASS="android-ci-ephemeral"
+            KEY_ALIAS="venera-p-ci-ephemeral"
+            rm -f "$KEYSTORE_PATH"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_PATH" \
+              -alias "$KEY_ALIAS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$STORE_PASS" \
+              -keypass "$KEY_PASS" \
+              -dname "CN=Venera-P CI Test,OU=CI,O=Venera-P,L=Unknown,ST=Unknown,C=US"
+          fi
+
+          # Absolute storeFile path avoids ambiguity: file() in android/app/build.gradle
+          # resolves relative to android/app/, not android/.
+          {
+            printf 'storePassword=%s\n' "$STORE_PASS"
+            printf 'keyPassword=%s\n' "$KEY_PASS"
+            printf 'keyAlias=%s\n' "$KEY_ALIAS"
+            printf 'storeFile=%s\n' "$KEYSTORE_PATH"
+          } > android/key.properties
+
+      - name: Build Android armeabi-v7a Release APK
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/logs"
+          LOG_FILE="$RUNNER_TEMP/logs/flutter-build-android-arm32.log"
+          echo "== disk before build =="; df -h /
+          set +e
+          flutter build apk --release --target-platform android-arm --split-per-abi > "$LOG_FILE" 2>&1
+          STATUS=$?
+          set -e
+          echo "== disk after build =="; df -h /
+          tail -n 80 "$LOG_FILE" || true
+          if [ "$STATUS" -ne 0 ]; then
+            echo "===== Android build failed, error lines below ====="
+            grep -nE "FAILURE:|What went wrong:|Execution failed for task|[Ee]rror:|Exception|No space left|Gradle task .* failed" "$LOG_FILE" | head -n 120 || true
+          fi
+          exit "$STATUS"
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-arm32-build-log
+          path: ${{ runner.temp }}/logs/flutter-build-android-arm32.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Locate and verify pure armeabi-v7a APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t ALL_APKS < <(find build/app/outputs -type f -name '*.apk' 2>/dev/null | sort)
+          if [ "${#ALL_APKS[@]}" -eq 0 ]; then
+            echo "Error: No .apk files found under build/app/outputs"
+            exit 1
+          fi
+
+          PURE_ARM32_APKS=()
+          for apk in "${ALL_APKS[@]}"; do
+            LIB_ENTRIES="$(unzip -l "$apk" | awk '{print $NF}' | grep '^lib/' || true)"
+            HAS_ARM32=0
+            HAS_OTHER_ABI=0
+            if grep -q '^lib/armeabi-v7a/' <<<"$LIB_ENTRIES"; then
+              HAS_ARM32=1
+            fi
+            if grep -qE '^lib/(arm64-v8a|x86_64|x86|armeabi)/' <<<"$LIB_ENTRIES"; then
+              HAS_OTHER_ABI=1
+            fi
+            echo "Candidate: $apk (has_armeabi_v7a=$HAS_ARM32, has_other_abi=$HAS_OTHER_ABI)"
+            if [ "$HAS_ARM32" -eq 1 ] && [ "$HAS_OTHER_ABI" -eq 0 ]; then
+              PURE_ARM32_APKS+=("$apk")
+            fi
+          done
+
+          if [ "${#PURE_ARM32_APKS[@]}" -eq 0 ]; then
+            echo "Error: No pure armeabi-v7a APK found. Candidate APK lib/ contents:"
+            for apk in "${ALL_APKS[@]}"; do
+              echo "--- $apk ---"
+              unzip -l "$apk" | grep -E 'lib/' || echo "(no lib/ entries)"
+            done
+            exit 1
+          fi
+
+          SELECTED_APK=""
+          for apk in "${PURE_ARM32_APKS[@]}"; do
+            if [[ "$apk" == build/app/outputs/apk/release/* ]]; then
+              SELECTED_APK="$apk"
+              break
+            fi
+          done
+          if [ -z "$SELECTED_APK" ]; then
+            SELECTED_APK="${PURE_ARM32_APKS[0]}"
+          fi
+
+          echo "Selected pure armeabi-v7a APK: $SELECTED_APK"
+          unzip -l "$SELECTED_APK" | grep 'lib/' || true
+
+          mkdir -p "$RUNNER_TEMP/dist"
+          cp "$SELECTED_APK" "$RUNNER_TEMP/dist/Venera-P-armeabi-v7a.apk"
+          ls -lh "$RUNNER_TEMP/dist/Venera-P-armeabi-v7a.apk"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Venera-P-armeabi-v7a-APK
+          path: ${{ runner.temp }}/dist/Venera-P-armeabi-v7a.apk
+          if-no-files-found: error
+          retention-days: 14

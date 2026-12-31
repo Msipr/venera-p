@@ -1,0 +1,137 @@
+name: Build Venera-P IPA (unsigned)
+
+on:
+  workflow_dispatch:
+    inputs:
+      enable_ocr_diag:
+        description: "Enable VENERA_OCR_DIAG diagnostics logging"
+        type: boolean
+        required: false
+        default: false
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios:
+    name: Build unsigned iOS IPA
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.41.4"
+          cache: true
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Flutter dependencies
+        run: |
+          pwd
+          test -f pubspec.yaml || { echo "Error: pubspec.yaml not found in $(pwd)"; exit 1; }
+          flutter pub get
+
+      - name: Check Dart errors
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Install CocoaPods dependencies
+        working-directory: ios
+        run: pod install
+
+      - name: Build unsigned iOS app
+        run: |
+          mkdir -p build
+          DART_DEFINE_ARGS=""
+          if [ "${{ inputs.enable_ocr_diag }}" = "true" ]; then
+            DART_DEFINE_ARGS="--dart-define=VENERA_OCR_DIAG=true"
+          fi
+          flutter build ios --release --config-only --no-codesign $DART_DEFINE_ARGS
+          if [ "${{ inputs.enable_ocr_diag }}" = "true" ]; then
+            python3 - <<'PY'
+          import base64
+          import re
+
+          path = "ios/Flutter/Generated.xcconfig"
+          with open(path, encoding="utf-8") as f:
+              content = f.read()
+
+          match = re.search(r"^DART_DEFINES=(.*)$", content, re.MULTILINE)
+          if not match:
+              raise SystemExit("ERROR: DART_DEFINES not found")
+
+          defines = []
+          for item in match.group(1).split(","):
+              try:
+                  defines.append(base64.b64decode(item).decode("utf-8"))
+              except Exception:
+                  continue
+
+          if "VENERA_OCR_DIAG=true" not in defines:
+              raise SystemExit("ERROR: OCR diagnostic define not found")
+
+          print("PASS: VENERA_OCR_DIAG=true is present")
+          PY
+          fi
+          set +e
+          xcodebuild \
+            -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/ios_derived \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build > build/xcodebuild.log 2>&1
+          STATUS=$?
+          set -e
+          if [ "$STATUS" -ne 0 ]; then
+            echo "===== xcodebuild failed, error lines below ====="
+            grep -nE "[Ee]rror:|Failed to|Target kernel_snapshot" build/xcodebuild.log | head -100 || true
+          fi
+          exit "$STATUS"
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: build/xcodebuild.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Package IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_PATH="build/ios_derived/Build/Products/Release-iphoneos/Runner.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Runner.app not found"
+            find build -name "*.app" -type d
+            exit 1
+          fi
+          mkdir -p build/ipa/Payload
+          cp -R "$APP_PATH" build/ipa/Payload/Runner.app
+          cd build/ipa
+          zip -qry Venera-P-unsigned.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Venera-P-unsigned-IPA
+          path: build/ipa/Venera-P-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14

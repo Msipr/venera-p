@@ -1,0 +1,226 @@
+{
+  "schemaVersion": 1,
+  "sourceKey": "fixture_source",
+  "cid": "fixture_comic",
+  "title": "OCR Alignment Fixture",
+  "sourceLanguage": "en-US",
+  "ocrEngine": "AppleVision",
+  "ocrRevision": "fixture",
+  "recognitionLevel": "accurate",
+  "usesLanguageCorrection": true,
+  "appVersion": "fixture",
+  "chapters": [
+    {
+      "eid": "fixture_ep",
+      "pages": [
+        {
+          "rawIndex": 0,
+          "pageNumber": 1,
+          "imageKey": "fixture://page-1",
+          "imageWidth": 1000,
+          "imageHeight": 1400,
+          "sha256": "fixture_sha256",
+          "elapsedMs": 42,
+          "lines": [
+            {
+              "text": "top-left",
+              "confidence": 0.99,
+              "bounds": {
+                "left": 0.02,
+                "top": 0.02,
+                "right": 0.12,
+                "bottom": 0.07
+              },
+              "quad": [
+                [
+                  0.02,
+                  0.02
+                ],
+                [
+                  0.12,
+                  0.02
+                ],
+                [
+                  0.12,
+                  0.07
+                ],
+                [
+                  0.02,
+                  0.07
+                ]
+              ]
+            },
+            {
+              "text": "top-right",
+              "confidence": 0.98,
+              "bounds": {
+                "left": 0.88,
+                "top": 0.02,
+                "right": 0.98,
+                "bottom": 0.07
+              },
+              "quad": [
+                [
+                  0.88,
+                  0.02
+                ],
+                [
+                  0.98,
+                  0.02
+                ],
+                [
+                  0.98,
+                  0.07
+                ],
+                [
+                  0.88,
+                  0.07
+                ]
+              ]
+            },
+            {
+              "text": "bottom-left",
+              "confidence": 0.97,
+              "bounds": {
+                "left": 0.02,
+                "top": 0.93,
+                "right": 0.12,
+                "bottom": 0.98
+              },
+              "quad": [
+                [
+                  0.02,
+                  0.93
+                ],
+                [
+                  0.12,
+                  0.93
+                ],
+                [
+                  0.12,
+                  0.98
+                ],
+                [
+                  0.02,
+                  0.98
+                ]
+              ]
+            },
+            {
+              "text": "bottom-right",
+              "confidence": 0.96,
+              "bounds": {
+                "left": 0.88,
+                "top": 0.93,
+                "right": 0.98,
+                "bottom": 0.98
+              },
+              "quad": [
+                [
+                  0.88,
+                  0.93
+                ],
+                [
+                  0.98,
+                  0.93
+                ],
+                [
+                  0.98,
+                  0.98
+                ],
+                [
+                  0.88,
+                  0.98
+                ]
+              ]
+            },
+            {
+              "text": "center",
+              "confidence": 0.95,
+              "bounds": {
+                "left": 0.45,
+                "top": 0.45,
+                "right": 0.55,
+                "bottom": 0.55
+              },
+              "quad": [
+                [
+                  0.45,
+                  0.45
+                ],
+                [
+                  0.55,
+                  0.45
+                ],
+                [
+                  0.55,
+                  0.55
+                ],
+                [
+                  0.45,
+                  0.55
+                ]
+              ]
+            },
+            {
+              "text": "spread-seam",
+              "confidence": 0.94,
+              "bounds": {
+                "left": 0.47,
+                "top": 0.35,
+                "right": 0.53,
+                "bottom": 0.65
+              },
+              "quad": [
+                [
+                  0.47,
+                  0.35
+                ],
+                [
+                  0.53,
+                  0.35
+                ],
+                [
+                  0.53,
+                  0.65
+                ],
+                [
+                  0.47,
+                  0.65
+                ]
+              ]
+            },
+            {
+              "text": "seam-0608",
+              "bounds": {
+                "left": 0.57,
+                "top": 0.2,
+                "right": 0.65,
+                "bottom": 0.3
+              },
+              "quad": [
+                [
+                  0.57,
+                  0.2
+                ],
+                [
+                  0.65,
+                  0.2
+                ],
+                [
+                  0.65,
+                  0.3
+                ],
+                [
+                  0.57,
+                  0.3
+                ]
+              ],
+              "confidence": 0.9
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
