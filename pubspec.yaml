@@ -2,8 +2,7 @@ name: venera
 description: "Venera-P - a comic reader (public preview)."
 publish_to: 'none'
 
-version: 0.1.0-preview.1+1
-
+version: 0.1.0+1
 environment:
   sdk: '>=3.8.0 <4.0.0'
   flutter: 3.41.4
