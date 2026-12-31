@@ -111,7 +111,8 @@ class ComicSourceParser {
     var minAppVersion = JsEngine().runCode("this['temp'].minAppVersion");
     var url = JsEngine().runCode("this['temp'].url");
     if (minAppVersion != null) {
-      if (compareSemVer(minAppVersion, App.version.split('-').first)) {
+      const comicSourceCompatVersion = "1.6.3";
+      if (compareSemVer(minAppVersion, comicSourceCompatVersion)) {
         throw ComicSourceParseException(
           "minAppVersion @version is required".tlParams({
             "version": minAppVersion,
