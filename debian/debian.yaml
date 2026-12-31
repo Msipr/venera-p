@@ -10,7 +10,7 @@ control:
   Architecture: {{Architecture}}
   Priority: optional
   Depends: libwebkit2gtk-4.1-0, libgtk-3-0
-  Maintainer: Venera-P contributors
+  Maintainer: Msipr <226548114+Msipr@users.noreply.github.com>
   Description: Venera-P comic reader (public preview)
   
 #options:

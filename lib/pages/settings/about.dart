@@ -63,6 +63,14 @@ class _AboutSettingsState extends State<AboutSettings> {
           settingKey: "checkUpdateOnStart",
         ).toSliver(),
         ListTile(
+          title: const Text("Venera-P"),
+          subtitle: const Text("GitHub"),
+          trailing: const Icon(Icons.open_in_new),
+          onTap: () {
+            launchUrlString("https://github.com/Msipr/venera-p");
+          },
+        ).toSliver(),
+        ListTile(
           title: const Text("Github"),
           subtitle: Text('Upstream project'.tl),
           trailing: const Icon(Icons.open_in_new),
