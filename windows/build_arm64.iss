@@ -5,7 +5,7 @@
 #define MyAppVersion "{{version}}"
 #define MyAppPublisher "Venera-P"
 ; TODO: set MyAppURL to the Venera-P repository URL once it is created.
-#define MyAppURL ""
+#define MyAppURL "https://github.com/Msipr/venera-p"
 #define MyAppExeName "venera-p.exe"
 #define RootPath "{{root_path}}"
 
