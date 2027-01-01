@@ -6,8 +6,10 @@ and reading records.
 
 Venera-P is a fork of [venera-app/venera](https://github.com/venera-app/venera).
 This preview snapshot contains modifications made through **2026-12-31**.
-It is published under the same license as upstream: **GPL-3.0**
-(see [LICENSE](LICENSE), unchanged from upstream).
+Project code is published under the same license as upstream: **GPL-3.0**
+(see [LICENSE](LICENSE), unchanged from upstream; third-party data
+files are licensed separately, see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 
 > This is a preview build for evaluation and code review. Interfaces,
 > settings keys, and on-disk formats may still change before a stable
@@ -47,7 +49,7 @@ It is published under the same license as upstream: **GPL-3.0**
 
 ## Repository layout
 
-```
+```text
 lib/
   main.dart, init.dart        App entry and startup
   foundation/                 Core state and engines
@@ -133,7 +135,9 @@ flutter build windows --release
 
 Debian packaging metadata lives in `debian/`; Arch metadata is in
 `pubspec.yaml` (`flutter_to_arch`). The all-platform CI workflow
-(`Build Venera-P (all platforms)`) builds these targets on `main`.
+(`Build Venera-P (all platforms)`) builds these targets when a `v*`
+tag is pushed or when manually dispatched (optionally with a
+`release_tag` input to publish a GitHub Release).
 
 ## Testing
 
@@ -160,14 +164,18 @@ and [CHANGELOG.md](CHANGELOG.md) for what changed relative to upstream.
 - [venera-app/venera](https://github.com/venera-app/venera) — upstream
   project this fork is based on (GPL-3.0).
 - [EhTagTranslation](https://github.com/EhTagTranslation/Database) —
-  Chinese tag translation data (`assets/tags.json`, `assets/tags_tw.json`).
+  Chinese tag translation data (`assets/tags.json`, `assets/tags_tw.json`),
+  licensed under CC BY-NC-SA 3.0 China Mainland.
 - [OpenCC](https://github.com/BYVoid/OpenCC) — Simplified/Traditional
-  Chinese conversion data (`assets/opencc.txt`).
+  Chinese conversion data (`assets/opencc.txt`), licensed under
+  Apache-2.0.
 
-Third-party data files keep their original licenses; please verify the
-current license terms of EhTagTranslation and OpenCC data before
-redistributing them outside this repository's GPL-3.0 terms.
+The third-party data files above are **not** covered by this project's
+GPL-3.0 license; they keep their original licenses. See
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for sources and terms.
 
 ## License
 
-GPL-3.0. See [LICENSE](LICENSE).
+Project code is GPL-3.0. See [LICENSE](LICENSE). Third-party data
+files are licensed separately; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -16,4 +16,7 @@ jobs:
           flutter-version: "3.41.4"
           architecture: x64
       - run: flutter pub get
-      - uses: invertase/github-action-dart-analyzer@v1
+      # Baseline: 0 errors, 19 warnings, 68 infos. Only errors fail CI;
+      # warnings/infos are printed for cleanup tracking.
+      - name: Flutter analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings

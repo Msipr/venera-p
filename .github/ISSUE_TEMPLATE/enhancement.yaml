@@ -1,7 +1,7 @@
 name: Feature Request
 description: Suggest improvements to the APP
 title: "[Enhancement]: "
-labels: ["enhancement🚀"]
+labels: ["enhancement"]
 body:
   - type: markdown
     attributes:

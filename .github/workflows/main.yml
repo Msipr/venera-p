@@ -123,6 +123,18 @@ jobs:
         run: rustup show
       - run: flutter pub get
       - run: flutter build apk --release
+      - name: Mark test-signed APKs
+        env:
+          STORE_FILE: ${{ secrets.ANDROID_KEYSTORE }}
+          PROPERTY_FILE: ${{ secrets.ANDROID_KEY_PROPERTIES }}
+        run: |
+          if [ -z "$STORE_FILE" ] || [ -z "$PROPERTY_FILE" ]; then
+            echo "No release signing secrets; marking APKs as test-signed."
+            for apk in build/app/outputs/apk/release/*.apk; do
+              mv "$apk" "${apk%.apk}-test-signed.apk"
+            done
+            ls build/app/outputs/apk/release/
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: Venera-P-android-apks
