@@ -164,7 +164,7 @@ class _BodyState extends State<_Body> {
         var file = File(source.filePath);
         file.delete();
         ComicSourceManager().remove(source.key);
-        _validatePages();
+        _validatePages(source);
         App.forceRebuild();
       },
     );
@@ -516,45 +516,89 @@ class _ComicSourceListState extends State<_ComicSourceList> {
   }
 }
 
-void _validatePages() {
-  List explorePages = appdata.settings['explore_pages'];
-  List categoryPages = appdata.settings['categories'];
-  List networkFavorites = appdata.settings['favorites'];
-
-  var totalExplorePages = ComicSource.all()
-      .map((e) => e.explorePages.map((e) => e.title))
-      .expand((element) => element)
-      .toList();
-  var totalCategoryPages = ComicSource.all()
+/// Removes only [removedSource]'s own explore/category/favorite
+/// entries from the saved page lists.
+///
+/// Entries belonging to other sources are always preserved, even when
+/// those sources are temporarily unavailable (parse failure, duplicate
+/// key, load error): their display config must survive until the
+/// source recovers. An entry shared with a remaining source (same
+/// explore title, category key or favorite key) is also kept.
+@visibleForTesting
+({
+  List<dynamic> explorePages,
+  List<dynamic> categories,
+  List<dynamic> favorites,
+})
+pruneRemovedSourcePages({
+  required ComicSource removedSource,
+  required Iterable<ComicSource> remainingSources,
+  required List<dynamic> explorePages,
+  required List<dynamic> categories,
+  required List<dynamic> favorites,
+}) {
+  final remaining = remainingSources.toList();
+  final removedTitles = removedSource.explorePages.map((e) => e.title).toSet();
+  final remainingTitles = remaining
+      .expand((e) => e.explorePages.map((page) => page.title))
+      .toSet();
+  final removedCategoryKey = removedSource.categoryData?.key;
+  final remainingCategoryKeys = remaining
       .map((e) => e.categoryData?.key)
-      .where((element) => element != null)
-      .map((e) => e!)
-      .toList();
-  var totalNetworkFavorites = ComicSource.all()
+      .whereType<String>()
+      .toSet();
+  final removedFavoriteKey = removedSource.favoriteData?.key;
+  final remainingFavoriteKeys = remaining
       .map((e) => e.favoriteData?.key)
-      .where((element) => element != null)
-      .map((e) => e!)
-      .toList();
+      .whereType<String>()
+      .toSet();
 
-  for (var page in List.from(explorePages)) {
-    if (!totalExplorePages.contains(page)) {
-      explorePages.remove(page);
-    }
-  }
-  for (var page in List.from(categoryPages)) {
-    if (!totalCategoryPages.contains(page)) {
-      categoryPages.remove(page);
-    }
-  }
-  for (var page in List.from(networkFavorites)) {
-    if (!totalNetworkFavorites.contains(page)) {
-      networkFavorites.remove(page);
-    }
+  List<dynamic> prune(
+    List<dynamic> entries,
+    bool Function(dynamic entry) shouldRemove,
+  ) {
+    final seen = <dynamic>{};
+    return [
+      for (final entry in entries)
+        if (!shouldRemove(entry) && seen.add(entry)) entry,
+    ];
   }
 
-  appdata.settings['explore_pages'] = explorePages.toSet().toList();
-  appdata.settings['categories'] = categoryPages.toSet().toList();
-  appdata.settings['favorites'] = networkFavorites.toSet().toList();
+  return (
+    explorePages: prune(
+      explorePages,
+      (entry) =>
+          removedTitles.contains(entry) && !remainingTitles.contains(entry),
+    ),
+    categories: prune(
+      categories,
+      (entry) =>
+          removedCategoryKey != null &&
+          entry == removedCategoryKey &&
+          !remainingCategoryKeys.contains(entry),
+    ),
+    favorites: prune(
+      favorites,
+      (entry) =>
+          removedFavoriteKey != null &&
+          entry == removedFavoriteKey &&
+          !remainingFavoriteKeys.contains(entry),
+    ),
+  );
+}
+
+void _validatePages(ComicSource removedSource) {
+  final result = pruneRemovedSourcePages(
+    removedSource: removedSource,
+    remainingSources: ComicSource.all(),
+    explorePages: List<dynamic>.from(appdata.settings['explore_pages'] as List),
+    categories: List<dynamic>.from(appdata.settings['categories'] as List),
+    favorites: List<dynamic>.from(appdata.settings['favorites'] as List),
+  );
+
+  appdata.settings['explore_pages'] = result.explorePages;
+  appdata.settings['categories'] = result.categories;
+  appdata.settings['favorites'] = result.favorites;
 
   appdata.saveData();
 }
