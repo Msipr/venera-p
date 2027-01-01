@@ -243,6 +243,11 @@ class Appdata with Init {
     if (!App.isInitialized || App.dataPath.isEmpty) {
       throw StateError('Appdata storage is not initialized');
     }
+    if (_preserveCorruptAppdata) {
+      throw StateError(
+        'Corrupt appdata.json is preserved untouched this session',
+      );
+    }
     await _runSerializedIo(() async {
       final json = toJson();
       final data = jsonEncode(json);
@@ -263,6 +268,11 @@ class Appdata with Init {
   Future<void> saveLocalSettingsAtomicallySnapshot(String content) async {
     if (!App.isInitialized || App.dataPath.isEmpty) {
       throw StateError('Appdata storage is not initialized');
+    }
+    if (_preserveCorruptAppdata) {
+      throw StateError(
+        'Corrupt appdata.json is preserved untouched this session',
+      );
     }
     await _runSerializedIo(() async {
       final targetPath = FilePath.join(App.dataPath, 'appdata.json');
@@ -502,20 +512,46 @@ class Appdata with Init {
     await _saveDataNow(sync);
   }
 
+  /// Set when `appdata.json` failed to load and could not be quarantined
+  /// by rename. While set, saves must not overwrite the only (corrupt)
+  /// copy; in-memory defaults keep the app usable for this session.
+  bool _preserveCorruptAppdata = false;
+
+  /// Same protection for a corrupt `implicitData.json` that could not be
+  /// quarantined by rename.
+  bool _preserveCorruptImplicitData = false;
+
   Future<void> _saveDataNow(bool sync) async {
+    if (_preserveCorruptAppdata) {
+      Log.warning(
+        'Appdata',
+        'Save skipped: corrupt appdata.json could not be quarantined '
+            'and is preserved untouched',
+      );
+      return;
+    }
     await _runSerializedIo(() async {
-      var futures = <Future>[];
       var json = toJson();
       var data = jsonEncode(json);
-      var file = File(FilePath.join(App.dataPath, 'appdata.json'));
-      futures.add(file.writeAsString(data));
+      // Atomic write (temp file + flush + rename): a process kill
+      // mid-save can no longer leave a truncated appdata.json. On
+      // failure the original file stays intact and the error
+      // propagates; there is no non-atomic fallback.
+      await _writeStringAtomically(
+        FilePath.join(App.dataPath, 'appdata.json'),
+        data,
+        writeHook: debugWriteTempFileHook,
+        renameHook: debugRenameTempFileHook,
+      );
       // Always write the sanitized sync export so local-only tab-group
       // data can never leak through a full appdata upload, even when
       // disableSyncFields is empty.
       var data4sync = jsonEncode(buildSyncJson());
-      var file4sync = File(FilePath.join(App.dataPath, 'syncdata.json'));
-      futures.add(file4sync.writeAsString(data4sync));
-      await Future.wait(futures);
+      await _writeStringAtomically(
+        FilePath.join(App.dataPath, 'syncdata.json'),
+        data4sync,
+        writeHook: debugWriteSyncDataHook,
+      );
     });
     if (sync) {
       DataSync().uploadData();
@@ -807,6 +843,7 @@ class Appdata with Init {
       }
     }
     final appliedSyncKeys = <String>{};
+    settings.diagnosticSource = 'syncData';
     if (data['settings'] is Map) {
       // Sanitize incoming group data (old/other devices must not inject
       // group definitions or assignments into this device).
@@ -871,6 +908,7 @@ class Appdata with Init {
         );
       }
     }
+    settings.diagnosticSource = 'settings[]=';
     ComicFilter.instance.invalidate();
     saveData();
   }
@@ -893,11 +931,42 @@ class Appdata with Init {
 
   var implicitData = <String, dynamic>{};
 
-  void writeImplicitData() async {
+  Future<void> writeImplicitData() async {
+    if (_preserveCorruptImplicitData) {
+      Log.warning(
+        'Appdata',
+        'Implicit data save skipped: corrupt implicitData.json could '
+            'not be quarantined and is preserved untouched',
+      );
+      return;
+    }
     await _runSerializedIo(() async {
-      var file = File(FilePath.join(App.dataPath, 'implicitData.json'));
-      await file.writeAsString(jsonEncode(implicitData));
+      await _writeStringAtomically(
+        FilePath.join(App.dataPath, 'implicitData.json'),
+        jsonEncode(implicitData),
+      );
     });
+  }
+
+  /// Renames a corrupt data file aside (`<name>.corrupt-<timestamp>`)
+  /// so its original bytes survive for investigation. Returns the
+  /// quarantine file name, or null when the rename failed and the
+  /// original file was left exactly where it was.
+  Future<String?> _quarantineCorruptFile(File file) async {
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final target = File('${file.path}.corrupt-$stamp');
+    try {
+      await file.rename(target.path);
+      return target.path.split(Platform.pathSeparator).last;
+    } catch (e) {
+      Log.error(
+        'Appdata',
+        'Failed to quarantine corrupt ${file.path.split(Platform.pathSeparator).last}; '
+            'original file preserved untouched',
+        e,
+      );
+      return null;
+    }
   }
 
   @override
@@ -905,65 +974,128 @@ class Appdata with Init {
     settings.resetTranslationTargetGroupDefaults(notify: false);
     var dataPath = (await getApplicationSupportDirectory()).path;
     var file = File(FilePath.join(dataPath, 'appdata.json'));
-    if (!await file.exists()) {
-      return;
-    }
-    try {
-      var json = jsonDecode(await file.readAsString());
-      bool hasApplyToLocal = false;
-      if (json['settings'] is Map) {
-        final rawSettings = Map<String, dynamic>.from(json['settings'] as Map);
-        hasApplyToLocal = rawSettings.containsKey('comicFilterApplyToLocal');
-        if (!rawSettings.containsKey('ocrAutoRecognizeMode')) {
-          settings._removeKey('ocrAutoRecognizeMode');
+    var appdataLoadFailed = false;
+    if (await file.exists()) {
+      try {
+        var decoded = jsonDecode(await file.readAsString());
+        if (decoded is! Map) {
+          throw const FormatException('appdata.json root is not an object');
         }
-        if (!rawSettings.containsKey('translationAutoMode')) {
-          settings._removeKey('translationAutoMode');
-        }
-        settings.applyFromJson(rawSettings);
-      }
-      if (!hasApplyToLocal) {
-        final blocked = settings['blockedWords'];
-        final hasBlockedWords = blocked is List && blocked.isNotEmpty;
-        settings['comicFilterApplyToLocal'] = hasBlockedWords;
-      }
-      searchHistory = List.from(json['searchHistory']);
-      if (json['searchFavorites'] is List) {
-        final list = <SearchFavoriteItem>[];
-        for (var e in json['searchFavorites']) {
+        var json = Map<String, dynamic>.from(decoded);
+        bool hasApplyToLocal = false;
+        if (json['settings'] is Map) {
+          final rawSettings = Map<String, dynamic>.from(
+            json['settings'] as Map,
+          );
+          hasApplyToLocal = rawSettings.containsKey('comicFilterApplyToLocal');
+          if (!rawSettings.containsKey('ocrAutoRecognizeMode')) {
+            settings._removeKey('ocrAutoRecognizeMode');
+          }
+          if (!rawSettings.containsKey('translationAutoMode')) {
+            settings._removeKey('translationAutoMode');
+          }
+          settings.diagnosticSource = 'doInit';
           try {
-            if (e is Map<String, dynamic>) {
-              list.add(SearchFavoriteItem.fromJson(e));
-            } else if (e is Map) {
-              list.add(
-                SearchFavoriteItem.fromJson(Map<String, dynamic>.from(e)),
-              );
-            }
-          } catch (_) {
-            // Skip invalid items silently
+            settings.applyFromJson(rawSettings);
+          } finally {
+            settings.diagnosticSource = 'settings[]=';
           }
         }
-        searchFavorites = list;
+        if (!hasApplyToLocal) {
+          final blocked = settings['blockedWords'];
+          final hasBlockedWords = blocked is List && blocked.isNotEmpty;
+          settings['comicFilterApplyToLocal'] = hasBlockedWords;
+        }
+        // Missing or malformed optional fields must not fail the whole
+        // file: settings above are already applied and stay valid.
+        final rawHistory = json['searchHistory'];
+        searchHistory = rawHistory is List
+            ? List<String>.from(rawHistory.whereType<String>())
+            : <String>[];
+        if (json['searchFavorites'] is List) {
+          final list = <SearchFavoriteItem>[];
+          for (var e in json['searchFavorites']) {
+            try {
+              if (e is Map<String, dynamic>) {
+                list.add(SearchFavoriteItem.fromJson(e));
+              } else if (e is Map) {
+                list.add(
+                  SearchFavoriteItem.fromJson(Map<String, dynamic>.from(e)),
+                );
+              }
+            } catch (_) {
+              // Skip invalid items silently
+            }
+          }
+          searchFavorites = list;
+        }
+      } catch (e) {
+        appdataLoadFailed = true;
+        Log.error("Appdata", "Failed to load appdata", e);
+        // Never delete the only copy. Quarantine the corrupt file by
+        // rename so its bytes survive for investigation; if the rename
+        // fails, preserve it in place and block saves from overwriting
+        // it. Either way this session runs on in-memory defaults and
+        // must not auto-write them over the corrupt file.
+        final quarantined = await _quarantineCorruptFile(file);
+        if (quarantined != null) {
+          Log.warning(
+            "Appdata",
+            "Corrupt appdata.json quarantined as $quarantined; "
+                "running on in-memory defaults",
+          );
+        } else {
+          _preserveCorruptAppdata = true;
+          Log.warning(
+            "Appdata",
+            "Corrupt appdata.json preserved in place; saves are blocked "
+                "from overwriting it this session",
+          );
+        }
+        settings.resetToDefaultsForCorruptLoad();
+        searchHistory = <String>[];
+        searchFavorites = <SearchFavoriteItem>[];
       }
-    } catch (e) {
-      Log.error("Appdata", "Failed to load appdata", e);
-      Log.info("Appdata", "Resetting appdata");
-      file.deleteIgnoreError();
     }
     if ((settings["deviceId"] as String).isEmpty) {
       settings._data["deviceId"] = const Uuid().v4();
-      await saveData(false);
+      // After a corrupt load, defaults stay in memory only: writing
+      // them now would replace the quarantined/preserved evidence
+      // state with a fresh file before the user changes anything.
+      if (!appdataLoadFailed) {
+        await saveData(false);
+      }
     }
     try {
       var implicitDataFile = File(FilePath.join(dataPath, 'implicitData.json'));
       if (await implicitDataFile.exists()) {
-        implicitData = jsonDecode(await implicitDataFile.readAsString());
+        var decoded = jsonDecode(await implicitDataFile.readAsString());
+        if (decoded is! Map) {
+          throw const FormatException(
+            'implicitData.json root is not an object',
+          );
+        }
+        implicitData = Map<String, dynamic>.from(decoded);
       }
     } catch (e) {
       Log.error("Appdata", "Failed to load implicit data", e);
-      Log.info("Appdata", "Resetting implicit data");
       var implicitDataFile = File(FilePath.join(dataPath, 'implicitData.json'));
-      implicitDataFile.deleteIgnoreError();
+      final quarantined = await _quarantineCorruptFile(implicitDataFile);
+      if (quarantined != null) {
+        Log.warning(
+          "Appdata",
+          "Corrupt implicitData.json quarantined as $quarantined; "
+              "running on in-memory defaults",
+        );
+      } else {
+        _preserveCorruptImplicitData = true;
+        Log.warning(
+          "Appdata",
+          "Corrupt implicitData.json preserved in place; saves are "
+              "blocked from overwriting it this session",
+        );
+      }
+      implicitData = <String, dynamic>{};
     }
     ComicFilter.instance.invalidate();
   }
@@ -1043,6 +1175,78 @@ class Settings with ChangeNotifier {
 
   /// Fresh-install defaults, before any archive is applied (L-1).
   static Settings freshDefaults() => Settings._create();
+
+  /// Fields watched by the state-loss diagnostics (iOS investigation).
+  /// Changes log only a summary (bool value, list length, map key
+  /// count), never the full config or other user data.
+  static const diagnosticWatchedKeys = <String>{
+    'launcherHomeEnabled',
+    'launcherHomeConfig',
+    'explore_pages',
+    'categories',
+  };
+
+  /// Write source attributed in diagnostic logs. Callers that apply
+  /// bulk state (disk load, cloud sync) set this around their writes
+  /// and restore the default afterwards.
+  String diagnosticSource = 'settings[]=';
+
+  static String _diagnosticSummary(String key, dynamic value) {
+    if (value == null) return 'null';
+    if (value is bool) return '$value';
+    if (value is List) return 'list(len=${value.length})';
+    if (value is Map) {
+      final homeStyle = value['homeStyle'];
+      return homeStyle is String
+          ? 'map(keys=${value.length},homeStyle=$homeStyle)'
+          : 'map(keys=${value.length})';
+    }
+    return value.runtimeType.toString();
+  }
+
+  static bool _isDiagnosticDefault(String key, dynamic value) {
+    return switch (key) {
+      'launcherHomeEnabled' => value != true,
+      'launcherHomeConfig' => value is! Map,
+      _ => value is! List || value.isEmpty,
+    };
+  }
+
+  void _logDiagnosticChange(String key, dynamic oldValue, dynamic newValue) {
+    final oldSummary = _diagnosticSummary(key, oldValue);
+    final newSummary = _diagnosticSummary(key, newValue);
+    if (oldSummary == newSummary) return;
+    final fellBackToDefault =
+        _isDiagnosticDefault(key, newValue) &&
+        !_isDiagnosticDefault(key, oldValue);
+    Log.info(
+      'StateDiag',
+      'source=$diagnosticSource key=$key '
+          'old=$oldSummary new=$newSummary '
+          'defaultFallback=$fellBackToDefault',
+    );
+  }
+
+  /// Restores every setting to its fresh-install default in memory
+  /// after a corrupt `appdata.json` load. Disk state is handled by
+  /// the caller (quarantine/preserve); this never writes to disk.
+  void resetToDefaultsForCorruptLoad() {
+    final before = <String, dynamic>{
+      for (final key in diagnosticWatchedKeys) key: _data[key],
+    };
+    final defaults = Settings._create()._data;
+    _data
+      ..clear()
+      ..addAll(defaults);
+    final previousSource = diagnosticSource;
+    diagnosticSource = 'doInit-corrupt-load';
+    for (final key in diagnosticWatchedKeys) {
+      _logDiagnosticChange(key, before[key], _data[key]);
+    }
+    diagnosticSource = previousSource;
+    notifyListeners();
+    NavConfigNotifier.instance.notifyChange();
+  }
 
   final _data = <String, dynamic>{
     'comicDisplayMode': 'detailed', // detailed, brief
@@ -1966,6 +2170,9 @@ class Settings with ChangeNotifier {
   }
 
   operator []=(String key, dynamic value) {
+    final diagnosticOldValue = diagnosticWatchedKeys.contains(key)
+        ? _data[key]
+        : null;
     switch (key) {
       case 'navStatusLayout':
         _data[key] = {'auto', 'vertical', 'horizontal'}.contains(value)
@@ -2216,6 +2423,9 @@ class Settings with ChangeNotifier {
       default:
         _data[key] = value;
         break;
+    }
+    if (diagnosticWatchedKeys.contains(key)) {
+      _logDiagnosticChange(key, diagnosticOldValue, _data[key]);
     }
     if (key != "dataVersion") {
       notifyListeners();
