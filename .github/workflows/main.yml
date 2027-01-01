@@ -158,6 +158,15 @@ jobs:
         run: |
           flutter pub get
           python windows/build.py
+      - name: Verify Windows artifacts
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem build/windows/Venera-P-* -File
+          $files | ForEach-Object { "{0} {1} bytes" -f $_.Name, $_.Length }
+          if (-not ($files | Where-Object { $_.Length -gt 0 })) {
+            Write-Error "No non-empty Windows artifact found under build/windows/Venera-P-*"
+            exit 1
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: Venera-P-windows
@@ -189,7 +198,18 @@ jobs:
         with:
           name: Venera-P-linux-deb
           path: build/linux/x64/release/debian
+      - name: Check Arch package output
+        id: arch_check
+        run: |
+          ls -lR build/linux/arch/ || true
+          if find build/linux/arch -type f \( -name '*.zst' -o -name '*.AppImage' \) -size +0c | grep -q .; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No non-empty .zst/.AppImage generated; skipping Arch artifact upload."
+          fi
       - uses: actions/upload-artifact@v4
+        if: steps.arch_check.outputs.found == 'true'
         with:
           name: Venera-P-linux-arch
           path: build/linux/arch/
@@ -242,7 +262,10 @@ jobs:
         with:
           name: Venera-P-linux-deb
           path: outputs
+      # Arch package is optional; its artifact may not exist when
+      # flutter_to_arch produced nothing (upload is skipped then).
       - uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           name: Venera-P-linux-arch
           path: outputs
@@ -265,6 +288,20 @@ jobs:
             *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
             *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;;
           esac
+      - name: Verify release artifacts
+        run: |
+          ls -l outputs/
+          find outputs -type f -size 0 -print -delete
+          echo "After removing empty files:"
+          ls -l outputs/
+          missing=0
+          for pattern in '*.ipa' '*.dmg' '*.apk' '*.zip' '*.exe' '*.deb'; do
+            if ! find outputs -maxdepth 1 -type f -name "$pattern" -size +0c | grep -q .; then
+              echo "::error::Missing or empty required artifact: $pattern"
+              missing=1
+            fi
+          done
+          exit $missing
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release_tag.outputs.tag }}
