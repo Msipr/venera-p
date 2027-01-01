@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:venera/foundation/appdata.dart';
@@ -174,6 +175,19 @@ class TabSnapshotManager with ChangeNotifier {
     });
   }
 
+  /// Whether [renderObject] still needs paint before capture.
+  ///
+  /// `RenderObject.debugNeedsPaint` is debug-only: its body assigns a
+  /// `late` local inside `assert(...)`, so in release builds (asserts
+  /// stripped) reading it throws
+  /// `LateInitializationError: Local 'result' has not been initialized`.
+  /// Guarding with [kDebugMode] keeps the diagnostic reschedule in
+  /// debug builds and never evaluates the getter in release, where
+  /// capture proceeds directly to `toImage` as before.
+  @visibleForTesting
+  static bool needsPaintForCapture(RenderObject renderObject) =>
+      kDebugMode && renderObject.debugNeedsPaint;
+
   /// Captures the visual frame of [tab] if its repaint boundary is attached and painted.
   Future<void> captureTab(TabItem tab, {String? desktopId}) async {
     if (!appdata.settings.tabPreviewEnabled) return;
@@ -189,7 +203,7 @@ class TabSnapshotManager with ChangeNotifier {
     if (renderObject is! RenderRepaintBoundary) return;
     if (!renderObject.attached) return;
 
-    if (renderObject.debugNeedsPaint) {
+    if (needsPaintForCapture(renderObject)) {
       // Re-schedule when repaint boundary is clean
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_aliveTabKeys.contains(key)) {
