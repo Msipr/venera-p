@@ -6,17 +6,13 @@ body:
   - type: markdown
     attributes:
       value: |
-        Welcome to make a feature request, please fill in the following information after completing the title.
-        
-        欢迎提出功能建议，请填写完整标题后填写以下信息。
-        
-        **Please do not report any issues related to config files.**
+        Feature requests and suggestions for improving Venera-P are welcome. Ideas don't need to be fully worked out — feel free to describe the problem, the experience you'd like to improve, or a possible direction.
 
-        **请不要报告与配置文件相关的任何问题。**
+        Please note that this project does not handle comic source requests or maintain third-party source scripts.
 
-        This project is a comic reader that allows users write their own config files. And there is no built-in comic source.
+        欢迎提出功能建议、体验改进和设计想法。建议不需要已经完整成型，也不必有明确的实现方案；简单描述遇到的问题、希望改善的体验，或一个大致方向即可。
 
-        本项目是一个漫画阅读器，允许用户编写自己的配置文件，并且没有内置漫画源。
+        请注意，本项目不处理求源请求，也不负责第三方漫画源脚本的维护。
   - type: textarea
     id: what-happened
     attributes:

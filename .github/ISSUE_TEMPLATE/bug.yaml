@@ -6,17 +6,17 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you for reporting a problem, please complete the title and fill in the following information.
-        
-        感谢您的反馈，请填写完整标题并填写以下信息。
-        
-        **Please do not report any issues related to config files.**
-        
-        **请不要报告与配置文件相关的任何问题。**
-        
-        This project is a comic reader that allows users write their own config files. And there is no built-in comic source.
-        
-        本项目是一个漫画阅读器，允许用户编写自己的配置文件，并且没有内置漫画源。
+        Bug reports for Venera-P are welcome, including crashes and issues with the UI, performance, compatibility, settings, storage, backups, imports and exports, and the reader. Logs and screenshots are helpful when available, but are not required to open an issue.
+
+        Issues inherited from upstream Venera can also be reported. If you know an issue originates upstream, please mention it.
+
+        Venera-P does not include built-in comic sources and does not maintain third-party source scripts or handle source requests. For general usage questions and compatibility discussions, please use Discussions.
+
+        欢迎报告 Venera-P 自身的问题，包括崩溃、界面、性能、兼容性、设置、存储、备份、导入导出及阅读器异常。如有日志和截图，会有助于排查；没有也可以直接提交。
+
+        上游 Venera 已存在的问题也可以报告；如果知道是上游遗留问题，请注明。
+
+        本项目不内置漫画源，不负责第三方漫画源脚本的维护，也不处理求源请求。普通使用咨询和兼容性讨论可以放到 GitHub Discussions。
   - type: dropdown
     id: bugType
     attributes:
